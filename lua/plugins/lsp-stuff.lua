@@ -85,16 +85,48 @@ return {
 				},
 			})
 
-			vim.lsp.config("ts_ls", {
+			vim.lsp.config("tsc", {
 				-- default ~4GB V8 heap OOM-crashes (SIGABRT) tsserver on large
 				-- projects (e.g. orca/tarpon, 6000+ ts files), which silently
 				-- breaks go-to-definition/references
 				init_options = {
-					maxTsServerMemory = 12288,
+					maxTsServerMemory = 16384,
 				},
 			})
 
-			local mason_tools = { "lua_ls", "typescript-language-server", "python-lsp-server" }
+			local function find_python(root)
+				if vim.env.VIRTUAL_ENV then
+					return vim.env.VIRTUAL_ENV .. "/bin/python"
+				end
+				for _, name in ipairs({ ".venv", "venv", "env" }) do
+					local p = root .. "/" .. name .. "/bin/python"
+					if vim.uv.fs_stat(p) then
+						return p
+					end
+				end
+				return vim.fn.exepath("python3")
+			end
+
+			vim.lsp.config("basedpyright", {
+				before_init = function(_, config)
+					config.settings = vim.tbl_deep_extend("force", config.settings or {}, {
+						python = { pythonPath = find_python(config.root_dir or vim.fn.getcwd()) },
+					})
+				end,
+				settings = {
+					basedpyright = {
+						analysis = {
+							typeCheckingMode = "standard",
+							diagnosticMode = "openFilesOnly",
+							useLibraryCodeForTypes = true,
+							autoSearchPaths = true,
+							autoImportCompletions = true,
+						},
+					},
+				},
+			})
+
+			local mason_tools = { "lua_ls", "basedpyright" }
 
 			--------------------------------------------------
 			-- Mason Tool Installer
@@ -108,9 +140,11 @@ return {
 			--------------------------------------------------
 			require("mason-lspconfig").setup({
 				automatic_enable = {
-					exclude = { "harper_ls" },
+					exclude = { "harper_ls", "tsc", "ts_ls" },
 				},
 			})
+			vim.lsp.enable({ "tsc" })
+			vim.lsp.enable("ts_ls", false)
 		end,
 	},
 }
